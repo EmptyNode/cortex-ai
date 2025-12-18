@@ -77,3 +77,17 @@ class Settings:
             rate_limit_max=_parse_int(src.get("RATE_LIMIT_MAX"), 120, "RATE_LIMIT_MAX", 1, 10000),
             rate_limit_window_seconds=_parse_int(src.get("RATE_LIMIT_WINDOW_SECONDS"), 60, "RATE_LIMIT_WINDOW_SECONDS", 1, 3600),
         )
+
+    def public_summary(self) -> dict:
+        """Return non-secret configuration fields safe for /health diagnostics."""
+        return {
+            "llm_enabled": self.openai_api_key is not None,
+            "llm_model": self.llm_model if self.openai_api_key else None,
+            "store_mode": "qdrant" if self.qdrant_url else "local",
+            "cache_mode": "redis" if (self.redis_url and not self.qdrant_url) else "memory",
+            "chunk_size": self.chunk_size,
+            "chunk_overlap": self.chunk_overlap,
+            "default_top_k": self.default_top_k,
+            "min_score": self.min_score,
+            "hybrid_alpha": self.hybrid_alpha,
+        }
