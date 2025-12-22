@@ -14,3 +14,22 @@ def normalize_text(text: str) -> str:
     cleaned = _CONTROL_RE.sub("", cleaned)
     lines = [_MULTISPACE_RE.sub(" ", line).strip() for line in cleaned.split("\n")]
     return _MULTINEWLINE_RE.sub("\n\n", "\n".join(lines)).strip()
+
+
+STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",
+    "has", "have", "he", "in", "is", "it", "its", "of", "on", "or", "she",
+    "that", "the", "this", "to", "was", "were", "will", "with", "what",
+    "when", "where", "which", "who", "how", "can", "could", "should", "would",
+    "do", "does", "did", "into", "about", "after", "before", "not", "no",
+})
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+
+
+def tokenize(text: str, remove_stopwords: bool = False) -> list[str]:
+    """Lowercase alphanumeric tokenizer with optional stopword removal."""
+    tokens = _TOKEN_RE.findall(text.casefold())
+    if remove_stopwords:
+        return [tok for tok in tokens if tok not in STOPWORDS]
+    return tokens
