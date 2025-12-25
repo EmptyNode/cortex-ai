@@ -33,3 +33,14 @@ def tokenize(text: str, remove_stopwords: bool = False) -> list[str]:
     if remove_stopwords:
         return [tok for tok in tokens if tok not in STOPWORDS]
     return tokens
+
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\x22\x27(])")
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split normalized prose into sentences while avoiding empty entries."""
+    normalized = normalize_text(text).replace("\n", " ")
+    if not normalized:
+        return []
+    return [s.strip() for s in _SENTENCE_SPLIT_RE.split(normalized) if s.strip()]
