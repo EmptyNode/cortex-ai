@@ -44,3 +44,11 @@ def split_sentences(text: str) -> list[str]:
     if not normalized:
         return []
     return [s.strip() for s in _SENTENCE_SPLIT_RE.split(normalized) if s.strip()]
+
+
+def split_paragraphs(text: str) -> list[str]:
+    """Split text into non-empty paragraphs separated by blank lines."""
+    normalized = normalize_text(text)
+    if not normalized:
+        return []
+    return [p.strip() for p in normalized.split("\n\n") if p.strip()]
