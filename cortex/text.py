@@ -52,3 +52,37 @@ def split_paragraphs(text: str) -> list[str]:
     if not normalized:
         return []
     return [p.strip() for p in normalized.split("\n\n") if p.strip()]
+
+
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+
+
+def parse_markdown_sections(text: str) -> list[tuple[str, str]]:
+    """Split markdown into (section_breadcrumb, content) pairs."""
+    normalized = normalize_text(text)
+    if not normalized:
+        return []
+    sections: list[tuple[str, str]] = []
+    stack: list[tuple[int, str]] = []
+    buffer: list[str] = []
+
+    def flush() -> None:
+        body = "\n".join(buffer).strip()
+        if body:
+            title = " > ".join(h for _, h in stack) or "Document"
+            sections.append((title, body))
+        buffer.clear()
+
+    for line in normalized.split("\n"):
+        match = _HEADING_RE.match(line)
+        if match:
+            flush()
+            level = len(match.group(1))
+            heading = match.group(2).strip()
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, heading))
+        else:
+            buffer.append(line)
+    flush()
+    return sections
