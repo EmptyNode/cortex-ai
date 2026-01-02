@@ -86,3 +86,29 @@ def parse_markdown_sections(text: str) -> list[tuple[str, str]]:
             buffer.append(line)
     flush()
     return sections
+
+
+from collections import Counter
+
+
+def extract_keywords(text: str, limit: int = 8) -> list[str]:
+    """Extract top content keywords ranked by frequency and length."""
+    tokens = [t for t in tokenize(text, remove_stopwords=True) if len(t) >= 3]
+    counts = Counter(tokens)
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], -len(kv[0]), kv[0]))
+    return [word for word, _ in ranked[:max(0, limit)]]
+
+
+def text_stats(text: str) -> dict:
+    """Compute basic word, sentence, paragraph, and character metrics."""
+    normalized = normalize_text(text)
+    words = tokenize(normalized)
+    sentences = split_sentences(normalized)
+    paragraphs = split_paragraphs(normalized)
+    return {
+        "characters": len(normalized),
+        "words": len(words),
+        "unique_words": len(set(words)),
+        "sentences": len(sentences),
+        "paragraphs": len(paragraphs),
+    }
