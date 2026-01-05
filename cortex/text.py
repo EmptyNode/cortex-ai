@@ -112,3 +112,33 @@ def text_stats(text: str) -> dict:
         "sentences": len(sentences),
         "paragraphs": len(paragraphs),
     }
+
+
+def ngrams(tokens: list[str], n: int = 2) -> list[str]:
+    """Build contiguous word n-grams joined by underscores."""
+    if n <= 1:
+        return list(tokens)
+    if len(tokens) < n:
+        return []
+    return ["_".join(tokens[i:i + n]) for i in range(len(tokens) - n + 1)]
+
+
+def highlight_snippet(text: str, query: str, max_chars: int = 220) -> str:
+    """Return a concise excerpt centered around the first matching query term."""
+    clean = normalize_text(text).replace("\n", " ")
+    if len(clean) <= max_chars:
+        return clean
+    terms = [t for t in tokenize(query, remove_stopwords=True) if len(t) >= 2]
+    lower = clean.casefold()
+    pos = -1
+    for term in terms:
+        found = lower.find(term)
+        if found != -1 and (pos == -1 or found < pos):
+            pos = found
+    if pos == -1:
+        return clean[:max_chars].rstrip() + "..."
+    start = max(0, pos - max_chars // 3)
+    end = min(len(clean), start + max_chars)
+    prefix = "..." if start > 0 else ""
+    suffix = "..." if end < len(clean) else ""
+    return f"{prefix}{clean[start:end].strip()}{suffix}"
