@@ -37,3 +37,36 @@ def chunk_words(
         idx += 1
         if start + size >= len(words):
             break
+
+
+def chunk_sentences(
+    source: str,
+    text: str,
+    max_words: int = 100,
+    overlap_sentences: int = 1,
+    section: str | None = None,
+    metadata: dict | None = None,
+) -> Iterator[Chunk]:
+    if max_words < 10:
+        raise ValueError("max_words must be at least 10")
+    sentences = split_sentences(text)
+    if not sentences:
+        return
+    buf: list[str] = []
+    word_count = 0
+    idx = 0
+    for sentence in sentences:
+        s_words = len(sentence.split())
+        if buf and word_count + s_words > max_words:
+            yield _make_chunk(source, " ".join(buf), idx, section=section, metadata=metadata)
+            idx += 1
+            if overlap_sentences > 0:
+                buf = buf[-overlap_sentences:]
+                word_count = sum(len(s.split()) for s in buf)
+            else:
+                buf = []
+                word_count = 0
+        buf.append(sentence)
+        word_count += s_words
+    if buf:
+        yield _make_chunk(source, " ".join(buf), idx, section=section, metadata=metadata)
