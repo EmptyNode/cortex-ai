@@ -70,3 +70,38 @@ def chunk_sentences(
         word_count += s_words
     if buf:
         yield _make_chunk(source, " ".join(buf), idx, section=section, metadata=metadata)
+
+
+def chunk_paragraphs(
+    source: str,
+    text: str,
+    max_words: int = 120,
+    metadata: dict | None = None,
+) -> Iterator[Chunk]:
+    paragraphs = split_paragraphs(text)
+    if not paragraphs:
+        return
+    buf: list[str] = []
+    word_count = 0
+    idx = 0
+    for para in paragraphs:
+        p_words = len(para.split())
+        if p_words > max_words:
+            if buf:
+                yield _make_chunk(source, "\n\n".join(buf), idx, metadata=metadata)
+                idx += 1
+                buf = []
+                word_count = 0
+            for sub in chunk_words(source, para, size=max_words, overlap=min(20, max_words // 5), metadata=metadata):
+                yield _make_chunk(source, sub.text, idx, metadata=metadata)
+                idx += 1
+            continue
+        if buf and word_count + p_words > max_words:
+            yield _make_chunk(source, "\n\n".join(buf), idx, metadata=metadata)
+            idx += 1
+            buf = []
+            word_count = 0
+        buf.append(para)
+        word_count += p_words
+    if buf:
+        yield _make_chunk(source, "\n\n".join(buf), idx, metadata=metadata)
