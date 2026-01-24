@@ -105,3 +105,24 @@ def chunk_paragraphs(
         word_count += p_words
     if buf:
         yield _make_chunk(source, "\n\n".join(buf), idx, metadata=metadata)
+
+
+def chunk_markdown(
+    source: str,
+    text: str,
+    max_words: int = 120,
+    overlap: int = 20,
+    metadata: dict | None = None,
+) -> Iterator[Chunk]:
+    sections = parse_markdown_sections(text)
+    idx = 0
+    for breadcrumb, body in sections:
+        words = body.split()
+        if len(words) <= max_words:
+            yield _make_chunk(source, body, idx, section=breadcrumb, metadata=metadata)
+            idx += 1
+        else:
+            safe_overlap = min(overlap, max_words - 1)
+            for sub in chunk_words(source, body, size=max_words, overlap=safe_overlap, section=breadcrumb, metadata=metadata):
+                yield _make_chunk(source, sub.text, idx, section=breadcrumb, metadata=metadata)
+                idx += 1
