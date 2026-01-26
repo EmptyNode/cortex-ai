@@ -126,3 +126,26 @@ def chunk_markdown(
             for sub in chunk_words(source, body, size=max_words, overlap=safe_overlap, section=breadcrumb, metadata=metadata):
                 yield _make_chunk(source, sub.text, idx, section=breadcrumb, metadata=metadata)
                 idx += 1
+
+
+def chunk_document(
+    source: str,
+    text: str,
+    strategy: str = "words",
+    chunk_size: int = 100,
+    chunk_overlap: int = 20,
+    metadata: dict | None = None,
+) -> list[Chunk]:
+    """Dispatch chunking strategy and return concrete list of chunks."""
+    clean = normalize_text(text)
+    if not clean:
+        return []
+    if strategy == "words":
+        return list(chunk_words(source, clean, size=chunk_size, overlap=chunk_overlap, metadata=metadata))
+    if strategy == "sentences":
+        return list(chunk_sentences(source, clean, max_words=chunk_size, metadata=metadata))
+    if strategy == "paragraphs":
+        return list(chunk_paragraphs(source, clean, max_words=chunk_size, metadata=metadata))
+    if strategy == "markdown":
+        return list(chunk_markdown(source, clean, max_words=chunk_size, overlap=chunk_overlap, metadata=metadata))
+    raise ValueError(f"Unknown chunking strategy: {strategy}")
