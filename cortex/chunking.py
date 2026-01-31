@@ -16,7 +16,9 @@ def _make_chunk(
     metadata: dict | None = None,
 ) -> Chunk:
     cid = str(uuid5(NAMESPACE_URL, f"{source}:{index}:{section or ''}:{body}"))
-    return Chunk(id=cid, source=source, text=body, section=section, index=index, metadata=dict(metadata or {}))
+    meta = dict(metadata or {})
+    meta.setdefault("word_count", len(body.split()))
+    return Chunk(id=cid, source=source, text=body, section=section, index=index, metadata=meta)
 
 
 def chunk_words(
