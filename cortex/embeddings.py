@@ -20,3 +20,30 @@ def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
     if na == 0.0 or nb == 0.0:
         return 0.0
     return dot / (na * nb)
+
+
+def dot_product(a: Sequence[float], b: Sequence[float]) -> float:
+    if len(a) != len(b):
+        raise ValueError("Vector dimensions must match")
+    return sum(x * y for x, y in zip(a, b))
+
+
+def normalize_vector(vector: list[float]) -> list[float]:
+    norm = math.sqrt(sum(x * x for x in vector))
+    return [x / norm for x in vector] if norm else vector
+
+
+def embed_text(text: str, dim: int = DIM, include_bigrams: bool = False) -> list[float]:
+    """Signed feature hashing baseline; deterministic and offline (not semantic embeddings)."""
+    if dim < 16:
+        raise ValueError("dim must be at least 16")
+    vec = [0.0] * dim
+    tokens = tokenize(text)
+    features: list[tuple[str, float]] = [(tok, 1.0) for tok in tokens]
+    if include_bigrams and len(tokens) >= 2:
+        features.extend((bg, 0.5) for bg in ngrams(tokens, 2))
+    for feat, weight in features:
+        h = hashlib.sha256(feat.encode("utf-8")).digest()
+        bucket = int.from_bytes(h[:4], "big") % dim
+        vec[bucket] += weight if (h[4] & 1) else -weight
+    return normalize_vector(vec)
