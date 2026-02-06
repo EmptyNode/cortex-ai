@@ -47,3 +47,8 @@ def embed_text(text: str, dim: int = DIM, include_bigrams: bool = False) -> list
         bucket = int.from_bytes(h[:4], "big") % dim
         vec[bucket] += weight if (h[4] & 1) else -weight
     return normalize_vector(vec)
+
+
+def batch_embed(texts: Sequence[str], dim: int = DIM, include_bigrams: bool = False) -> list[list[float]]:
+    """Embed a sequence of texts using the deterministic hashing vectorizer."""
+    return [embed_text(t, dim=dim, include_bigrams=include_bigrams) for t in texts]
