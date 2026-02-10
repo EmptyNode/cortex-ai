@@ -25,6 +25,10 @@ class BM25Index:
             return 0.0
         return sum(self._doc_lens.values()) / len(self._docs)
 
+    @property
+    def vocabulary_size(self) -> int:
+        return len(self._df)
+
     def add(self, doc_id: str, text: str) -> None:
         if doc_id in self._docs:
             self.remove(doc_id)
@@ -79,3 +83,10 @@ class BM25Index:
             if total > 0.0:
                 scores[doc_id] = total
         return scores
+
+    def search(self, query: str, k: int = 4, allowed_ids: set[str] | None = None) -> list[tuple[str, float]]:
+        scores = self.score(query, allowed_ids=allowed_ids)
+        return sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))[:max(0, k)]
+
+    def top_terms(self, limit: int = 10) -> list[tuple[str, int]]:
+        return self._df.most_common(max(0, limit))
