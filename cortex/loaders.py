@@ -27,3 +27,18 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
             if key:
                 meta[key] = v.strip().strip('"').strip("'")
     return meta, body.strip()
+
+
+def load_json_records(content: str, source: str) -> list[dict]:
+    data = json.loads(content)
+    records = data if isinstance(data, list) else [data]
+    docs: list[dict] = []
+    for idx, item in enumerate(records):
+        if isinstance(item, dict):
+            text = str(item.get("text") or item.get("content") or json.dumps(item, ensure_ascii=False))
+            item_source = str(item.get("source") or f"{source}#{idx}")
+            meta = {k: v for k, v in item.items() if k not in {"text", "content", "source"}}
+            docs.append({"source": item_source, "text": text, "metadata": meta})
+        else:
+            docs.append({"source": f"{source}#{idx}", "text": str(item), "metadata": {}})
+    return docs
