@@ -42,3 +42,32 @@ def load_json_records(content: str, source: str) -> list[dict]:
         else:
             docs.append({"source": f"{source}#{idx}", "text": str(item), "metadata": {}})
     return docs
+
+
+def load_jsonl_records(content: str, source: str) -> list[dict]:
+    docs: list[dict] = []
+    for idx, line in enumerate(content.splitlines()):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        item = json.loads(stripped)
+        if isinstance(item, dict):
+            text = str(item.get("text") or item.get("content") or json.dumps(item, ensure_ascii=False))
+            item_source = str(item.get("source") or f"{source}#{idx}")
+            meta = {k: v for k, v in item.items() if k not in {"text", "content", "source"}}
+            docs.append({"source": item_source, "text": text, "metadata": meta})
+    return docs
+
+
+def load_csv_records(content: str, source: str) -> list[dict]:
+    reader = csv.DictReader(io.StringIO(content))
+    docs: list[dict] = []
+    for idx, row in enumerate(reader):
+        parts = [f"{k}: {v}" for k, v in row.items() if v is not None and str(v).strip()]
+        if parts:
+            docs.append({
+                "source": str(row.get("source") or f"{source}#{idx}"),
+                "text": " | ".join(parts),
+                "metadata": {"row": idx},
+            })
+    return docs
