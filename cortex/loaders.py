@@ -71,3 +71,21 @@ def load_csv_records(content: str, source: str) -> list[dict]:
                 "metadata": {"row": idx},
             })
     return docs
+
+
+def parse_document_content(filename: str, content: str, source_override: str | None = None) -> list[dict]:
+    """Parse raw uploaded text based on filename extension."""
+    ext = Path(filename).suffix.lower() or ".txt"
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported document extension: {ext}")
+    source = (source_override or Path(filename).name).strip()
+    if ext in {".md", ".markdown"}:
+        meta, body = parse_frontmatter(content)
+        return [{"source": source, "text": body, "metadata": meta}] if body else []
+    if ext == ".json":
+        return load_json_records(content, source)
+    if ext == ".jsonl":
+        return load_jsonl_records(content, source)
+    if ext == ".csv":
+        return load_csv_records(content, source)
+    return [{"source": source, "text": content.strip(), "metadata": {}}] if content.strip() else []
