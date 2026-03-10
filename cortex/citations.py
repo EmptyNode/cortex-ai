@@ -16,3 +16,24 @@ def extract_citation_ids(text: str) -> list[str]:
             seen.add(cid)
             ordered.append(cid)
     return ordered
+
+
+def strip_citations(text: str) -> str:
+    """Remove bracketed UUID citation tokens and tidy spacing."""
+    cleaned = UUID_CITATION_RE.sub("", text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def validate_citations(answer: str, evidence: list[dict]) -> dict:
+    """Validate that answer citations exist and belong strictly to supplied evidence."""
+    cited_ids = extract_citation_ids(answer)
+    known = {str(e["id"]).lower() for e in evidence}
+    unknown_ids = [cid for cid in cited_ids if cid not in known]
+    matched = [e for e in evidence if str(e["id"]).lower() in set(cited_ids)]
+    valid = bool(cited_ids) and not unknown_ids
+    return {
+        "valid": valid,
+        "cited_ids": cited_ids,
+        "unknown_ids": unknown_ids,
+        "citations": matched,
+    }
