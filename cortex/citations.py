@@ -37,3 +37,15 @@ def validate_citations(answer: str, evidence: list[dict]) -> dict:
         "unknown_ids": unknown_ids,
         "citations": matched,
     }
+
+
+from .text import split_sentences, tokenize
+
+
+def sentence_citation_coverage(answer: str) -> float:
+    """Fraction of answer sentences containing at least one bracketed UUID citation."""
+    sentences = split_sentences(answer)
+    if not sentences:
+        return 0.0
+    cited = sum(1 for s in sentences if UUID_CITATION_RE.search(s))
+    return round(cited / len(sentences), 4)
