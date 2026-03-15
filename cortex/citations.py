@@ -49,3 +49,21 @@ def sentence_citation_coverage(answer: str) -> float:
         return 0.0
     cited = sum(1 for s in sentences if UUID_CITATION_RE.search(s))
     return round(cited / len(sentences), 4)
+
+
+def lexical_grounding_score(answer: str, evidence: list[dict]) -> dict:
+    """Heuristic token-overlap grounding check between answer and cited evidence."""
+    answer_tokens = {t for t in tokenize(strip_citations(answer), remove_stopwords=True) if len(t) >= 3}
+    if not answer_tokens:
+        return {"score": 0.0, "matched_terms": 0, "total_terms": 0, "unsupported_terms": []}
+    evidence_text = " ".join(str(e.get("text", "")) for e in evidence)
+    ev_tokens = {t for t in tokenize(evidence_text, remove_stopwords=True) if len(t) >= 3}
+    matched = sorted(answer_tokens & ev_tokens)
+    unsupported = sorted(answer_tokens - ev_tokens)
+    score = round(len(matched) / len(answer_tokens), 4)
+    return {
+        "score": score,
+        "matched_terms": len(matched),
+        "total_terms": len(answer_tokens),
+        "unsupported_terms": unsupported[:12],
+    }
