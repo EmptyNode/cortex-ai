@@ -67,3 +67,20 @@ def lexical_grounding_score(answer: str, evidence: list[dict]) -> dict:
         "total_terms": len(answer_tokens),
         "unsupported_terms": unsupported[:12],
     }
+
+
+def find_unsupported_sentences(answer: str, evidence: list[dict], min_overlap: float = 0.25) -> list[str]:
+    """Identify sentences lacking either citations or sufficient lexical overlap."""
+    ev_tokens = {
+        t for t in tokenize(" ".join(str(e.get("text", "")) for e in evidence), remove_stopwords=True)
+        if len(t) >= 3
+    }
+    flagged: list[str] = []
+    for sentence in split_sentences(answer):
+        if not UUID_CITATION_RE.search(sentence):
+            flagged.append(sentence)
+            continue
+        s_tokens = {t for t in tokenize(strip_citations(sentence), remove_stopwords=True) if len(t) >= 3}
+        if s_tokens and (len(s_tokens & ev_tokens) / len(s_tokens)) < min_overlap:
+            flagged.append(sentence)
+    return flagged
