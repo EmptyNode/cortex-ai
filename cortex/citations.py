@@ -84,3 +84,14 @@ def find_unsupported_sentences(answer: str, evidence: list[dict], min_overlap: f
         if s_tokens and (len(s_tokens & ev_tokens) / len(s_tokens)) < min_overlap:
             flagged.append(sentence)
     return flagged
+
+
+def compute_confidence(evidence: list[dict], grounding_score: float, coverage: float) -> float:
+    """Compute bounded [0, 1] confidence heuristic from retrieval, grounding, and coverage."""
+    if not evidence:
+        return 0.0
+    top_score = min(1.0, max(0.0, float(evidence[0].get("score", 0.0))))
+    avg_score = min(1.0, max(0.0, sum(float(e.get("score", 0.0)) for e in evidence) / len(evidence)))
+    retrieval_component = 0.6 * top_score + 0.4 * avg_score
+    combined = 0.45 * retrieval_component + 0.35 * grounding_score + 0.20 * coverage
+    return round(min(1.0, max(0.0, combined)), 4)
