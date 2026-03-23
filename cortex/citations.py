@@ -95,3 +95,19 @@ def compute_confidence(evidence: list[dict], grounding_score: float, coverage: f
     retrieval_component = 0.6 * top_score + 0.4 * avg_score
     combined = 0.45 * retrieval_component + 0.35 * grounding_score + 0.20 * coverage
     return round(min(1.0, max(0.0, combined)), 4)
+
+
+def format_numbered_citations(answer: str, citations: list[dict]) -> tuple[str, list[dict]]:
+    """Replace UUID citation tags with human-readable [1], [2] footnote markers."""
+    mapping: dict[str, int] = {}
+    footnotes: list[dict] = []
+    for idx, cite in enumerate(citations, start=1):
+        cid = str(cite["id"]).lower()
+        mapping[cid] = idx
+        footnotes.append({"number": idx, "id": cite["id"], "source": cite.get("source"), "section": cite.get("section")})
+
+    def _sub(match: re.Match[str]) -> str:
+        num = mapping.get(match.group(1).lower())
+        return f"[{num}]" if num is not None else match.group(0)
+
+    return UUID_CITATION_RE.sub(_sub, answer), footnotes
