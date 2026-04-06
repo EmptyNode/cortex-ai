@@ -1,9 +1,9 @@
-"""Query normalization and lightweight expansion helpers."""
+"""Query normalization, expansion, and follow-up suggestion helpers."""
 from __future__ import annotations
 
 import re
 
-from .text import normalize_text, tokenize
+from .text import normalize_text, tokenize, extract_keywords
 
 _CONTRACTIONS = {
     "what's": "what is",
@@ -50,3 +50,14 @@ def rewrite_query(question: str) -> dict:
         "expanded": expanded,
         "added_terms": extras[:4],
     }
+
+
+def suggest_followups(question: str, evidence: list[dict], limit: int = 3) -> list[str]:
+    """Suggest grounded follow-up questions derived from retrieved evidence keywords."""
+    if not evidence or limit <= 0:
+        return []
+    q_words = set(tokenize(question, remove_stopwords=True))
+    combined = " ".join(str(e.get("text", "")) for e in evidence)
+    candidates = [kw for kw in extract_keywords(combined, limit=12) if kw not in q_words]
+    prompts = [f"What does the documentation say about {kw}?" for kw in candidates[:limit]]
+    return prompts
