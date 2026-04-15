@@ -40,14 +40,59 @@ class LocalIndex:
             self.revision += 1
         return count
 
-    def search(self, query: str, k: int = 4, min_score: float = 0.12) -> list[tuple[Chunk, float]]:
+    def list_sources(self) -> list[dict]:
+        grouped: dict[str, dict] = {}
+        for chunk, _ in self.data.values():
+            entry = grouped.setdefault(chunk.source, {"source": chunk.source, "chunks": 0, "words": 0})
+            entry["chunks"] += 1
+            entry["words"] += len(chunk.text.split())
+        return sorted(grouped.values(), key=lambda x: x["source"])
+
+    def get_source_chunks(self, source: str) -> list[Chunk]:
+        found = [chunk for chunk, _ in self.data.values() if chunk.source == source]
+        return sorted(found, key=lambda c: (c.index, c.id))
+
+    def delete_source(self, source: str) -> int:
+        to_remove = [cid for cid, (chunk, _) in self.data.items() if chunk.source == source]
+        for cid in to_remove:
+            self.data.pop(cid, None)
+            self.bm25.remove(cid)
+        if to_remove:
+            self.revision += 1
+        return len(to_remove)
+
+    def clear(self) -> None:
+        self.data.clear()
+        self.bm25.clear()
+        self.revision += 1
+
+    def stats(self) -> dict:
+        sources = self.list_sources()
+        return {
+            "chunks": len(self.data),
+            "sources": len(sources),
+            "vocabulary": self.bm25.vocabulary_size,
+            "revision": self.revision,
+        }
+
+    def search(
+        self,
+        query: str,
+        k: int = 4,
+        min_score: float = 0.12,
+        sources: list[str] | None = None,
+    ) -> list[tuple[Chunk, float]]:
         q = embed(query)
-        scores = [(sum(a * b for a, b in zip(q, v)), c) for c, v in self.data.values()]
-        return [
-            (c, s)
-            for s, c in sorted(scores, key=lambda x: (-x[0], x[1].id))[:k]
-            if s > min_score
-        ]
+        source_filter = set(sources) if sources else None
+        scores = []
+        for c, v in self.data.values():
+            if source_filter is not None and c.source not in source_filter:
+                continue
+            sim = cosine_similarity(q, v)
+            if sim > min_score:
+                scores.append((sim, c))
+        scores.sort(key=lambda x: (-x[0], x[1].id))
+        return [(c, s) for s, c in scores[:max(0, k)]]
 
 
 class QdrantIndex:
@@ -70,11 +115,24 @@ class QdrantIndex:
             self.revision += 1
         return len(points)
 
-    def search(self, query: str, k: int = 4, min_score: float = 0.12) -> list[tuple[Chunk, float]]:
+    def search(
+        self,
+        query: str,
+        k: int = 4,
+        min_score: float = 0.12,
+        sources: list[str] | None = None,
+    ) -> list[tuple[Chunk, float]]:
+        from qdrant_client import models
+        qfilter = None
+        if sources:
+            qfilter = models.Filter(
+                must=[models.FieldCondition(key="source", match=models.MatchAny(any=list(sources)))]
+            )
         result = self.client.query_points(
             collection_name=self.collection,
             query=embed(query),
             limit=k,
             score_threshold=min_score,
+            query_filter=qfilter,
         )
         return [(Chunk.from_dict(p.payload), p.score) for p in result.points]
