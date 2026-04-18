@@ -75,24 +75,60 @@ class LocalIndex:
             "revision": self.revision,
         }
 
+    def _filtered_ids(self, sources: list[str] | None) -> set[str]:
+        if not sources:
+            return set(self.data.keys())
+        source_set = set(sources)
+        return {cid for cid, (chunk, _) in self.data.items() if chunk.source in source_set}
+
     def search(
         self,
         query: str,
         k: int = 4,
         min_score: float = 0.12,
         sources: list[str] | None = None,
+        hybrid: bool = False,
+        mmr: bool = False,
+        alpha: float = 0.5,
     ) -> list[tuple[Chunk, float]]:
+        if k <= 0 or not self.data:
+            return []
+        allowed = self._filtered_ids(sources)
+        if not allowed:
+            return []
         q = embed(query)
-        source_filter = set(sources) if sources else None
-        scores = []
-        for c, v in self.data.values():
-            if source_filter is not None and c.source not in source_filter:
-                continue
-            sim = cosine_similarity(q, v)
-            if sim > min_score:
-                scores.append((sim, c))
-        scores.sort(key=lambda x: (-x[0], x[1].id))
-        return [(c, s) for s, c in scores[:max(0, k)]]
+        dense_all = [
+            (cid, cosine_similarity(q, self.data[cid][1]))
+            for cid in allowed
+        ]
+        dense_ranked = sorted(
+            [(cid, s) for cid, s in dense_all if s > min_score],
+            key=lambda x: (-x[1], x[0]),
+        )
+        dense_map = dict(dense_all)
+
+        if hybrid:
+            lexical_ranked = self.bm25.search(query, k=max(k * 3, 12), allowed_ids=allowed)
+            fused = reciprocal_rank_fusion(
+                [dense_ranked[:max(k * 3, 12)], lexical_ranked],
+                weights=[alpha, 1.0 - alpha],
+            )
+            ordered_ids: list[tuple[str, float]] = []
+            max_rrf = fused[0][1] if fused else 1.0
+            for cid, rrf in fused:
+                # Report bounded [0, 1] blended score preserving ordering
+                norm_score = round(min(1.0, max(dense_map.get(cid, 0.0), rrf / max_rrf)), 4)
+                ordered_ids.append((cid, norm_score))
+        else:
+            ordered_ids = [(cid, round(s, 4)) for cid, s in dense_ranked]
+
+        if mmr and len(ordered_ids) > 1:
+            pool = [(cid, score, self.data[cid][1]) for cid, score in ordered_ids[:max(k * 3, 12)]]
+            ordered_ids = mmr_rerank(pool, k=k, lambda_mult=0.7)
+        else:
+            ordered_ids = ordered_ids[:k]
+
+        return [(self.data[cid][0], float(score)) for cid, score in ordered_ids]
 
 
 class QdrantIndex:
