@@ -66,6 +66,31 @@ class LocalIndex:
         self.bm25.clear()
         self.revision += 1
 
+    def export_snapshot(self) -> dict:
+        return {
+            "version": 1,
+            "revision": self.revision,
+            "chunks": [chunk.to_dict() for chunk, _ in self.data.values()],
+        }
+
+    def load_snapshot(self, snapshot: dict, replace: bool = True) -> int:
+        if snapshot.get("version") != 1 or not isinstance(snapshot.get("chunks"), list):
+            raise ValueError("Invalid snapshot format")
+        if replace:
+            self.data.clear()
+            self.bm25.clear()
+        items = [Chunk.from_dict(raw) for raw in snapshot["chunks"]]
+        return self.add(items)
+
+    def save_snapshot_file(self, path: str | Path) -> None:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(self.export_snapshot(), indent=2), encoding="utf-8")
+
+    def load_snapshot_file(self, path: str | Path, replace: bool = True) -> int:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return self.load_snapshot(data, replace=replace)
+
     def stats(self) -> dict:
         sources = self.list_sources()
         return {
