@@ -156,6 +156,11 @@ class LocalIndex:
         return [(self.data[cid][0], float(score)) for cid, score in ordered_ids]
 
 
+    def upsert_document(self, source: str, items: Iterable[Chunk]) -> int:
+        self.delete_source(source)
+        return self.add(items)
+
+
 class QdrantIndex:
     def __init__(self, url: str, collection: str = "cortex_chunks") -> None:
         from qdrant_client import QdrantClient, models
