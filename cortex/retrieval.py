@@ -202,3 +202,24 @@ class QdrantIndex:
             query_filter=qfilter,
         )
         return [(Chunk.from_dict(p.payload), p.score) for p in result.points]
+
+    def delete_source(self, source: str) -> None:
+        from qdrant_client import models
+        self.client.delete(
+            collection_name=self.collection,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[models.FieldCondition(key="source", match=models.MatchValue(value=source))]
+                )
+            ),
+            wait=True,
+        )
+        self.revision += 1
+
+    def stats(self) -> dict:
+        info = self.client.get_collection(self.collection)
+        return {
+            "chunks": int(getattr(info, "points_count", 0) or 0),
+            "collection": self.collection,
+            "revision": self.revision,
+        }
