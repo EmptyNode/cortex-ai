@@ -62,3 +62,47 @@ class MemoryCache:
                 "evictions": self.evictions,
                 "hit_rate": round(self.hits / total, 4) if total else 0.0,
             }
+
+
+class RedisCache:
+    def __init__(self, url: str, ttl_seconds: int = 300) -> None:
+        from redis import Redis
+        self.client = Redis.from_url(url, decode_responses=True)
+        self.ttl_seconds = max(1, ttl_seconds)
+        self.hits = 0
+        self.misses = 0
+
+    def get(self, key: str) -> Any | None:
+        try:
+            raw = self.client.get(key)
+        except Exception:
+            self.misses += 1
+            return None
+        if not raw:
+            self.misses += 1
+            return None
+        self.hits += 1
+        return json.loads(raw)
+
+    def set(self, key: str, value: Any, ttl_seconds: int | None = None) -> None:
+        ttl = self.ttl_seconds if ttl_seconds is None else max(1, ttl_seconds)
+        try:
+            self.client.setex(key, ttl, json.dumps(value))
+        except Exception:
+            pass
+
+    def clear(self) -> None:
+        try:
+            for key in self.client.scan_iter(match="cortex:*"):
+                self.client.delete(key)
+        except Exception:
+            pass
+
+    def stats(self) -> dict:
+        total = self.hits + self.misses
+        return {
+            "mode": "redis",
+            "hits": self.hits,
+            "misses": self.misses,
+            "hit_rate": round(self.hits / total, 4) if total else 0.0,
+        }
