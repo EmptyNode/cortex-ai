@@ -1,58 +1,100 @@
-import hashlib
-import json
+"""FastAPI service factory and routes for CortexAI grounded Q&A."""
+from __future__ import annotations
+
 import os
+import time
+from pathlib import Path
+from typing import Any
 from uuid import uuid4
-from fastapi import FastAPI
-from pydantic import BaseModel, Field
-from .retrieval import LocalIndex, QdrantIndex, chunks
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from .cache import MemoryCache, RedisCache
+from .cache_keys import build_query_cache_key
+from .chunking import chunk_document
+from .config import Settings
+from .middleware import RateLimitMiddleware, SecurityHeadersMiddleware
+from .models import (
+    BatchDocumentInput,
+    BatchQueryInput,
+    DocumentInput,
+    EvalSuiteInput,
+    FeedbackInput,
+    QueryInput,
+    UploadTextInput,
+)
 from .pipeline import build_graph
+from .retrieval import LocalIndex, QdrantIndex
+from .validators import sanitize_source_name
 
-index = QdrantIndex(os.environ["QDRANT_URL"]) if os.getenv("QDRANT_URL") else LocalIndex()
-model = None
-if os.getenv("OPENAI_API_KEY"):
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+def _build_cache(cfg: Settings):
+    if cfg.redis_url and not cfg.qdrant_url:
+        return RedisCache(cfg.redis_url, ttl_seconds=cfg.cache_ttl_seconds)
+    return MemoryCache(max_entries=cfg.cache_max_entries, ttl_seconds=cfg.cache_ttl_seconds)
+
+
+def _build_model(cfg: Settings):
+    if not cfg.openai_api_key:
+        return None
     from langchain_openai import ChatOpenAI
-    model = ChatOpenAI(model=os.getenv("LLM_MODEL", "gpt-4o-mini"), temperature=0, timeout=30)
-graph = build_graph(index, model)
-cache = None
-# Cache only the single-process local index: avoid stale multi-worker persisted results.
-if os.getenv("REDIS_URL") and not os.getenv("QDRANT_URL"):
-    from redis import Redis
-    cache = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
-namespace = str(uuid4())
-app = FastAPI(title="CortexAI portfolio demo")
+    return ChatOpenAI(model=cfg.llm_model, temperature=0, timeout=cfg.llm_timeout_seconds)
 
-class Document(BaseModel):
-    source: str = Field(min_length=1, max_length=200)
-    text: str = Field(min_length=1, max_length=100000)
 
-class Query(BaseModel):
-    question: str = Field(min_length=1, max_length=2000)
+def create_app(
+    settings: Settings | None = None,
+    index: Any = None,
+    model: Any = None,
+    cache: Any = None,
+) -> FastAPI:
+    cfg = settings or Settings.from_env()
+    store = index if index is not None else (QdrantIndex(cfg.qdrant_url, collection=cfg.qdrant_collection) if cfg.qdrant_url else LocalIndex())
+    llm = model if model is not None else _build_model(cfg)
+    response_cache = cache if cache is not None else _build_cache(cfg)
+    graph = build_graph(store, llm)
+    namespace = str(uuid4())
+    started_at = time.monotonic()
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "llm_enabled": model is not None}
+    app_instance = FastAPI(title="CortexAI grounded document Q&A", version="0.2.0")
+    app_instance.add_middleware(SecurityHeadersMiddleware)
+    app_instance.add_middleware(RateLimitMiddleware, max_requests=cfg.rate_limit_max, window_seconds=cfg.rate_limit_window_seconds)
+    app_instance.state.settings = cfg
+    app_instance.state.index = store
+    app_instance.state.cache = response_cache
+    app_instance.state.graph = graph
 
-@app.post("/documents")
-def ingest(doc: Document):
-    items = list(chunks(doc.source, doc.text))
-    index.add(items)
-    return {"chunks": len(items)}
+    @app_instance.get("/health")
+    def health():
+        return {"status": "ok", "llm_enabled": llm is not None}
 
-@app.post("/query")
-def query(body: Query):
-    key = f"cortex:{namespace}:{index.revision}:" + hashlib.sha256(body.question.encode()).hexdigest()
-    if cache:
-        try:
-            hit = cache.get(key)
-            if hit:
-                return {**json.loads(hit), "cached": True}
-        except Exception:
-            pass
-    result = graph.invoke({"question": body.question})
-    output = {k: result[k] for k in ("answer", "citations", "mode")}
-    if cache:
-        try:
-            cache.setex(key, 300, json.dumps(output))
-        except Exception:
-            pass
-    return {**output, "cached": False}
+    @app_instance.post("/documents")
+    def ingest(doc: DocumentInput):
+        source = sanitize_source_name(doc.source)
+        items = chunk_document(
+            source=source,
+            text=doc.text,
+            strategy=doc.strategy,
+            chunk_size=doc.chunk_size,
+            chunk_overlap=doc.chunk_overlap,
+            metadata=doc.metadata,
+        )
+        added = store.add(items)
+        return {"source": source, "chunks": added if isinstance(added, int) else len(items), "strategy": doc.strategy}
+
+    @app_instance.post("/query")
+    def query(body: QueryInput):
+        key = build_query_cache_key(namespace, store.revision, {"question": body.question})
+        hit = response_cache.get(key)
+        if hit is not None:
+            return {**hit, "cached": True}
+        result = graph.invoke({"question": body.question})
+        output = {k: result[k] for k in ("answer", "citations", "mode")}
+        response_cache.set(key, output)
+        return {**output, "cached": False}
+
+    return app_instance
+
+
+app = create_app()
