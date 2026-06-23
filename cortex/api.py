@@ -67,7 +67,22 @@ def create_app(
 
     @app_instance.get("/health")
     def health():
-        return {"status": "ok", "llm_enabled": llm is not None}
+        return {
+            "status": "ok",
+            "version": "0.2.0",
+            "llm_enabled": llm is not None,
+            "uptime_seconds": round(time.monotonic() - started_at, 1),
+            **cfg.public_summary(),
+        }
+
+    @app_instance.get("/stats")
+    def stats():
+        payload: dict[str, Any] = {
+            "index": store.stats() if hasattr(store, "stats") else {"revision": store.revision},
+            "cache": response_cache.stats() if hasattr(response_cache, "stats") else {},
+        }
+        
+        return payload
 
     @app_instance.post("/documents")
     def ingest(doc: DocumentInput):
