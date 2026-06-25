@@ -98,6 +98,40 @@ def create_app(
         added = store.add(items)
         return {"source": source, "chunks": added if isinstance(added, int) else len(items), "strategy": doc.strategy}
 
+    @app_instance.get("/documents")
+    def list_documents():
+        if not hasattr(store, "list_sources"):
+            return []
+        return store.list_sources()
+
+    @app_instance.get("/documents/{source:path}")
+    def get_document(source: str):
+        clean = sanitize_source_name(source)
+        if not hasattr(store, "get_source_chunks"):
+            raise HTTPException(status_code=501, detail="Listing chunks unavailable for this backend")
+        items = store.get_source_chunks(clean)
+        if not items:
+            raise HTTPException(status_code=404, detail="Source not found")
+        return {"source": clean, "chunks": [c.to_dict() for c in items]}
+
+    @app_instance.delete("/documents/{source:path}")
+    def delete_document(source: str):
+        clean = sanitize_source_name(source)
+        if not hasattr(store, "delete_source"):
+            raise HTTPException(status_code=501, detail="Delete unavailable for this backend")
+        removed = store.delete_source(clean)
+        if removed == 0:
+            raise HTTPException(status_code=404, detail="Source not found")
+        return {"source": clean, "deleted_chunks": removed}
+
+    @app_instance.post("/documents/clear")
+    def clear_documents():
+        if not hasattr(store, "clear"):
+            raise HTTPException(status_code=501, detail="Clear unavailable for this backend")
+        store.clear()
+        response_cache.clear()
+        return {"cleared": True}
+
     @app_instance.post("/query")
     def query(body: QueryInput):
         key = build_query_cache_key(namespace, store.revision, {"question": body.question})
