@@ -26,6 +26,7 @@ from .models import (
 from .pipeline import build_graph
 from .retrieval import LocalIndex, QdrantIndex
 from .validators import sanitize_source_name
+from .loaders import parse_document_content
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -131,6 +132,47 @@ def create_app(
         store.clear()
         response_cache.clear()
         return {"cleared": True}
+
+    @app_instance.post("/documents/batch")
+    def ingest_batch(body: BatchDocumentInput):
+        total_chunks = 0
+        results = []
+        for doc in body.documents:
+            source = sanitize_source_name(doc.source)
+            items = chunk_document(
+                source=source,
+                text=doc.text,
+                strategy=doc.strategy,
+                chunk_size=doc.chunk_size,
+                chunk_overlap=doc.chunk_overlap,
+                metadata=doc.metadata,
+            )
+            store.add(items)
+            total_chunks += len(items)
+            results.append({"source": source, "chunks": len(items)})
+        return {"documents": len(results), "chunks": total_chunks, "items": results}
+
+    @app_instance.post("/documents/upload-text")
+    def upload_text_document(body: UploadTextInput):
+        parsed_docs = parse_document_content(body.filename, body.content, source_override=body.source)
+        if not parsed_docs:
+            raise HTTPException(status_code=400, detail="No extractable content found")
+        total_chunks = 0
+        ingested = []
+        for doc in parsed_docs:
+            source = sanitize_source_name(doc["source"])
+            items = chunk_document(
+                source=source,
+                text=doc["text"],
+                strategy=body.strategy,
+                chunk_size=cfg.chunk_size,
+                chunk_overlap=cfg.chunk_overlap,
+                metadata=doc.get("metadata") or {},
+            )
+            store.add(items)
+            total_chunks += len(items)
+            ingested.append({"source": source, "chunks": len(items)})
+        return {"documents": len(ingested), "chunks": total_chunks, "items": ingested}
 
     @app_instance.post("/query")
     def query(body: QueryInput):
