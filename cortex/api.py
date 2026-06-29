@@ -174,16 +174,62 @@ def create_app(
             ingested.append({"source": source, "chunks": len(items)})
         return {"documents": len(ingested), "chunks": total_chunks, "items": ingested}
 
+    def _run_query(body: QueryInput) -> dict:
+        started = time.perf_counter()
+        key = build_query_cache_key(
+            namespace,
+            store.revision,
+            {
+                "question": body.question,
+                "top_k": body.top_k,
+                "min_score": body.min_score,
+                "sources": sorted(body.sources) if body.sources else None,
+                "hybrid": body.hybrid,
+                "mmr": body.mmr,
+            },
+        )
+        hit = response_cache.get(key)
+        cached = hit is not None
+        if hit is not None:
+            output = dict(hit)
+        else:
+            result = graph.invoke({
+                "question": body.question,
+                "top_k": body.top_k,
+                "min_score": body.min_score,
+                "sources": body.sources,
+                "hybrid": body.hybrid,
+                "mmr": body.mmr,
+            })
+            output = {
+                "answer": result["answer"],
+                "citations": result["citations"],
+                "mode": result["mode"],
+                "abstain_reason": result.get("abstain_reason"),
+                "confidence": result.get("confidence", 0.0),
+                "coverage": result.get("coverage", 0.0),
+                "grounding": result.get("grounding", {}),
+                "warnings": result.get("warnings", []),
+                "followups": result.get("followups", []),
+                "trace": result.get("trace", []),
+            }
+            response_cache.set(key, output)
+
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        query_id = str(uuid4())
+        response = {**output, "cached": cached, "latency_ms": round(elapsed_ms, 2), "query_id": query_id}
+        if not body.trace:
+            response.pop("trace", None)
+        return response
+
     @app_instance.post("/query")
     def query(body: QueryInput):
-        key = build_query_cache_key(namespace, store.revision, {"question": body.question})
-        hit = response_cache.get(key)
-        if hit is not None:
-            return {**hit, "cached": True}
-        result = graph.invoke({"question": body.question})
-        output = {k: result[k] for k in ("answer", "citations", "mode")}
-        response_cache.set(key, output)
-        return {**output, "cached": False}
+        return _run_query(body)
+
+    @app_instance.post("/query/batch")
+    def query_batch(body: BatchQueryInput):
+        results = [_run_query(item) for item in body.queries]
+        return {"count": len(results), "results": results}
 
     return app_instance
 
