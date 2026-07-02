@@ -231,6 +231,21 @@ def create_app(
         results = [_run_query(item) for item in body.queries]
         return {"count": len(results), "results": results}
 
+    @app_instance.post("/retrieve")
+    def retrieve_only(body: QueryInput):
+        hits = store.search(
+            body.question,
+            k=body.top_k,
+            min_score=body.min_score,
+            sources=body.sources,
+            hybrid=body.hybrid,
+            mmr=body.mmr,
+        )
+        return {
+            "count": len(hits),
+            "hits": [{**c.to_dict(), "score": round(float(s), 4)} for c, s in hits],
+        }
+
     return app_instance
 
 
