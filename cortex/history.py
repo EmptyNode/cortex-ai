@@ -22,6 +22,7 @@ class QueryHistory:
         cached: bool = False,
         confidence: float = 0.0,
         abstain_reason: str | None = None,
+        citations: list[dict] | None = None,
     ) -> dict:
         entry = {
             "id": str(uuid4()),
@@ -29,6 +30,7 @@ class QueryHistory:
             "answer": answer,
             "mode": mode,
             "citation_count": citation_count,
+            "citations": list(citations or []),
             "latency_ms": round(latency_ms, 2),
             "cached": cached,
             "confidence": confidence,

@@ -27,6 +27,7 @@ from .pipeline import build_graph
 from .retrieval import LocalIndex, QdrantIndex
 from .validators import sanitize_source_name
 from .loaders import parse_document_content
+from .history import QueryHistory
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -55,6 +56,7 @@ def create_app(
     llm = model if model is not None else _build_model(cfg)
     response_cache = cache if cache is not None else _build_cache(cfg)
     graph = build_graph(store, llm)
+    history = QueryHistory()
     namespace = str(uuid4())
     started_at = time.monotonic()
 
@@ -65,6 +67,7 @@ def create_app(
     app_instance.state.index = store
     app_instance.state.cache = response_cache
     app_instance.state.graph = graph
+    app_instance.state.history = history
 
     @app_instance.get("/health")
     def health():
@@ -82,7 +85,7 @@ def create_app(
             "index": store.stats() if hasattr(store, "stats") else {"revision": store.revision},
             "cache": response_cache.stats() if hasattr(response_cache, "stats") else {},
         }
-        
+        payload["history"] = history.stats()
         return payload
 
     @app_instance.post("/documents")
@@ -216,7 +219,18 @@ def create_app(
             response_cache.set(key, output)
 
         elapsed_ms = (time.perf_counter() - started) * 1000
-        query_id = str(uuid4())
+        rec = history.record(
+            question=body.question,
+            answer=output["answer"],
+            mode=output["mode"],
+            citation_count=len(output["citations"]),
+            latency_ms=elapsed_ms,
+            cached=cached,
+            confidence=output.get("confidence", 0.0),
+            abstain_reason=output.get("abstain_reason"),
+            citations=output["citations"],
+        )
+        query_id = rec["id"]
         response = {**output, "cached": cached, "latency_ms": round(elapsed_ms, 2), "query_id": query_id}
         if not body.trace:
             response.pop("trace", None)
@@ -245,6 +259,22 @@ def create_app(
             "count": len(hits),
             "hits": [{**c.to_dict(), "score": round(float(s), 4)} for c, s in hits],
         }
+
+    @app_instance.get("/history")
+    def get_history(limit: int = Query(default=50, ge=1, le=200)):
+        return history.list_recent(limit=limit)
+
+    @app_instance.post("/history/{query_id}/feedback")
+    def submit_feedback(query_id: str, body: FeedbackInput):
+        updated = history.set_feedback(query_id, body.rating, body.comment)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Query record not found")
+        return updated
+
+    @app_instance.delete("/history")
+    def clear_history():
+        history.clear()
+        return {"cleared": True}
 
     return app_instance
 
