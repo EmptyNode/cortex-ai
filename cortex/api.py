@@ -28,6 +28,7 @@ from .retrieval import LocalIndex, QdrantIndex
 from .validators import sanitize_source_name
 from .loaders import parse_document_content
 from .history import QueryHistory
+from .exporter import export_json, export_markdown
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -275,6 +276,28 @@ def create_app(
     def clear_history():
         history.clear()
         return {"cleared": True}
+
+    @app_instance.post("/cache/clear")
+    def clear_cache():
+        response_cache.clear()
+        return {"cleared": True}
+
+    @app_instance.get("/export/{query_id}")
+    def export_query(query_id: str, format: str = Query(default="markdown")):
+        record = history.get(query_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Query record not found")
+        if format in {"md", "markdown"}:
+            return PlainTextResponse(
+                export_markdown(record),
+                media_type="text/markdown; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="cortex-{query_id[:8]}.md"'},
+            )
+        return Response(
+            content=export_json(record),
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="cortex-{query_id[:8]}.json"'},
+        )
 
     return app_instance
 
