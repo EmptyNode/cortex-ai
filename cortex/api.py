@@ -29,6 +29,8 @@ from .validators import sanitize_source_name
 from .loaders import parse_document_content
 from .history import QueryHistory
 from .exporter import export_json, export_markdown
+from .eval import EvalCase, evaluate_pipeline, format_eval_markdown
+from .benchmarks import SYNTHETIC_DOCUMENTS, SYNTHETIC_EVAL_CASES
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -298,6 +300,18 @@ def create_app(
             media_type="application/json; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="cortex-{query_id[:8]}.json"'},
         )
+
+    @app_instance.post("/eval")
+    def run_eval(body: EvalSuiteInput, format: str = Query(default="json")):
+        cases = [EvalCase(c.question, c.expected_sources, c.expect_abstain) for c in body.cases]
+        report = evaluate_pipeline(graph, cases, k=body.top_k, hybrid=body.hybrid)
+        if format in {"md", "markdown"}:
+            return PlainTextResponse(format_eval_markdown(report), media_type="text/markdown; charset=utf-8")
+        return report
+
+    @app_instance.post("/eval/synthetic")
+    def run_synthetic_eval():
+        return evaluate_pipeline(graph, list(SYNTHETIC_EVAL_CASES), k=4, hybrid=True)
 
     return app_instance
 
