@@ -313,6 +313,20 @@ def create_app(
     def run_synthetic_eval():
         return evaluate_pipeline(graph, list(SYNTHETIC_EVAL_CASES), k=4, hybrid=True)
 
+    @app_instance.get("/index/export")
+    def export_index():
+        if not hasattr(store, "export_snapshot"):
+            raise HTTPException(status_code=501, detail="Snapshot export unavailable for this backend")
+        return store.export_snapshot()
+
+    @app_instance.post("/index/import")
+    def import_index(snapshot: dict[str, Any], replace: bool = Query(default=False)):
+        if not hasattr(store, "load_snapshot"):
+            raise HTTPException(status_code=501, detail="Snapshot import unavailable for this backend")
+        loaded = store.load_snapshot(snapshot, replace=replace)
+        response_cache.clear()
+        return {"loaded_chunks": loaded}
+
     return app_instance
 
 
