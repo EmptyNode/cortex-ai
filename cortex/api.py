@@ -327,6 +327,16 @@ def create_app(
         response_cache.clear()
         return {"loaded_chunks": loaded}
 
+    @app_instance.post("/demo/seed")
+    def seed_demo_documents():
+        total = 0
+        for doc in SYNTHETIC_DOCUMENTS:
+            items = chunk_document(doc["source"], doc["text"], strategy="markdown")
+            store.add(items)
+            total += len(items)
+        response_cache.clear()
+        return {"seeded_documents": len(SYNTHETIC_DOCUMENTS), "chunks": total}
+
     return app_instance
 
 
