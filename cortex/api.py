@@ -72,6 +72,10 @@ def create_app(
     app_instance.state.graph = graph
     app_instance.state.history = history
 
+    @app_instance.exception_handler(ValueError)
+    async def value_error_handler(request, exc: ValueError):
+        return JSONResponse(status_code=400, content={"error": str(exc), "code": "VALIDATION_ERROR"})
+
     @app_instance.get("/health")
     def health():
         return {
