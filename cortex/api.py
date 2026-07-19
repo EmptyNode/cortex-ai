@@ -76,6 +76,23 @@ def create_app(
     async def value_error_handler(request, exc: ValueError):
         return JSONResponse(status_code=400, content={"error": str(exc), "code": "VALIDATION_ERROR"})
 
+    @app_instance.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def playground_ui():
+        index_file = STATIC_DIR / "index.html"
+        if not index_file.exists():
+            return HTMLResponse("<h1>CortexAI API running</h1><p>Visit <a href='/docs'>/docs</a>.</p>")
+        return HTMLResponse(index_file.read_text(encoding="utf-8"))
+
+    @app_instance.get("/static/{asset}", include_in_schema=False)
+    def playground_asset(asset: str):
+        if asset not in {"style.css", "app.js"}:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        path = STATIC_DIR / asset
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="Asset not found")
+        media = "text/css" if asset.endswith(".css") else "application/javascript"
+        return Response(content=path.read_text(encoding="utf-8"), media_type=media)
+
     @app_instance.get("/health")
     def health():
         return {
