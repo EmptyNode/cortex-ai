@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CortexAI — Grounded Document Q&amp;A</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">LOCAL RAG LAB</p>
+        <h1>CortexAI</h1>
+        <p class="muted">Ingest documents, inspect hybrid retrieval, and verify grounded citations.</p>
+      </div>
+      <div class="row">
+        <span id="health-pill" class="pill">Checking API...</span>
+        <button type="button" id="theme-toggle" class="ghost">Light mode</button>
+      </div>
+    </header>
+
+    <section class="stats" aria-label="Index and query statistics">
+      <div class="stat"><span>Sources</span><strong id="stat-sources">0</strong></div>
+      <div class="stat"><span>Chunks</span><strong id="stat-chunks">0</strong></div>
+      <div class="stat"><span>Queries</span><strong id="stat-queries">0</strong></div>
+      <div class="stat"><span>Cache Hit</span><strong id="stat-hit">0%</strong></div>
+    </section>
+
+    <div class="grid">
+      <section>
+        <div class="panel">
+          <h2>Ingest Document</h2>
+          <form id="ingest-form">
+            <label for="doc-source">Source name</label>
+            <input id="doc-source" type="text" required placeholder="e.g. refund-policy.md" />
+            <label for="doc-strategy">Chunking strategy</label>
+            <select id="doc-strategy">
+              <option value="markdown">Markdown sections</option>
+              <option value="paragraphs">Paragraphs</option>
+              <option value="sentences">Sentences</option>
+              <option value="words">Sliding words</option>
+            </select>
+            <label for="doc-text">Content</label>
+            <textarea id="doc-text" required placeholder="Paste synthetic or non-sensitive text..."></textarea>
+            <div class="row">
+              <button type="submit">Ingest</button>
+              <button type="button" id="seed-btn" class="ghost">Seed demo docs</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="row" style="justify-content: space-between; margin-top: 0;">
+            <h2 style="margin: 0;">Indexed Sources</h2>
+            <button type="button" id="clear-btn" class="danger">Clear all</button>
+          </div>
+          <div id="sources-list"><p class="muted">No documents indexed yet.</p></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="panel">
+          <h2>Ask a Grounded Question</h2>
+          <form id="query-form">
+            <label for="question">Question</label>
+            <textarea id="question" required placeholder="Ask about your indexed documents..."></textarea>
+            <div class="row">
+              <label class="inline-check"><input id="opt-hybrid" type="checkbox" checked /> Hybrid RRF</label>
+              <label class="inline-check"><input id="opt-mmr" type="checkbox" /> MMR diversity</label>
+              <label class="inline-check"><input id="opt-trace" type="checkbox" checked /> Pipeline trace</label>
+            </div>
+            <div class="row">
+              <label class="inline-check">Top K <input id="opt-topk" type="number" min="1" max="20" value="4" style="width: 68px;" /></label>
+              <button type="submit">Ask CortexAI</button>
+              <button type="button" id="eval-btn" class="ghost">Run synthetic eval</button>
+            </div>
+          </form>
+          <div id="answer-section" hidden>
+            <div class="row" style="justify-content: space-between;">
+              <span id="answer-mode" class="pill ok">extractive</span>
+              <span id="answer-meta" class="muted"></span>
+            </div>
+            <div class="meter" title="Heuristic confidence"><div id="confidence-bar" style="width: 0%;"></div></div>
+            <div id="answer-text" class="answer-box"></div>
+            <div id="warnings-box"></div>
+            <div id="followups-box" class="row"></div>
+            <div id="export-links" class="row"></div>
+            <div id="citations-box"></div>
+            <pre id="trace-box" hidden></pre>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Recent History</h2>
+          <div id="history-list"><p class="muted">No queries yet.</p></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
