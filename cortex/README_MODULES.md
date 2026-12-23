@@ -1,0 +1,41 @@
+# CortexAI Module Map
+
+- `api.py` — FastAPI app factory, REST endpoints, and static playground serving
+- `audit.py` — verification audit report builder
+- `batch.py` — batch sequence iterator
+- `benchmarks.py` — synthetic corpus and eval cases
+- `bm25.py` — in-memory BM25 lexical index
+- `cache.py` / `cache_keys.py` — LRU+TTL memory & Redis caches
+- `chunking.py` — words, sentences, paragraphs, and markdown chunkers
+- `citations.py` / `citation_graph.py` — citation extraction, verification, coverage, co-occurrence
+- `cli.py` — local command-line tool
+- `comparison.py` — dense vs hybrid hit comparison
+- `config.py` — typed env configuration
+- `context_budget.py` — token-budget evidence packing
+- `dedup.py` — normalized chunk deduplication
+- `embeddings.py` — deterministic signed feature hashing + cosine math
+- `errors.py` — domain exception hierarchy
+- `eval.py` / `scorecard.py` — retrieval evaluation harness and regression diffs
+- `exporter.py` — JSON, Markdown, and plaintext citation exporters
+- `history.py` — bounded query history and feedback store
+- `loaders.py` — frontmatter, JSON, JSONL, and CSV parsers
+- `metrics_format.py` — Prometheus text exporter
+- `middleware.py` — security headers, request IDs, and rate limiting
+- `models.py` — `Chunk` dataclass and Pydantic API schemas
+- `pipeline.py` — LangGraph `rewrite -> retrieve -> synthesize -> verify` graph
+- `profiles.py` — retrieval preset profiles
+- `query.py` — contraction/synonym rewriting and follow-up suggestions
+- `ranking.py` — RRF fusion, normalization, and MMR diversity reranking
+- `response_format.py` — compact citation formatters
+- `retrieval.py` — `LocalIndex` and `QdrantIndex` backends with snapshot support
+- `safety.py` — prompt-injection heuristic scanner
+- `slug.py` — filename-safe slugifier
+- `snippet_format.py` — HTML-safe and Markdown term highlighting
+- `source_filter.py` — inline `source:` query filter parser
+- `stopwords_extra.py` — conversational prefix stripper
+- `synthesis.py` — sentence-focused extractive synthesis
+- `telemetry.py` — latency percentile tracker
+- `text.py` — normalization, tokenization, sentence/paragraph/markdown splitting
+- `token_stats.py` — corpus length and vocabulary summary
+- `validators.py` — source identifier sanitization
+- `version.py` — package version constants
