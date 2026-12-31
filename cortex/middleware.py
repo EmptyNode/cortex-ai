@@ -1,6 +1,7 @@
-"""FastAPI security, request tracing, and loopback rate-limiting middleware."""
+"""FastAPI security, request tracing, API key auth, and rate-limiting middleware."""
 from __future__ import annotations
 
+import hmac
 import threading
 import time
 from uuid import uuid4
@@ -8,6 +9,8 @@ from uuid import uuid4
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+
+_PUBLIC_PATHS = frozenset({"/", "/health", "/docs", "/redoc", "/openapi.json"})
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -24,6 +27,34 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
+
+
+class ApiKeyAuthMiddleware(BaseHTTPMiddleware):
+    """Optional API-key protection via X-API-Key or Authorization: Bearer <key>."""
+
+    def __init__(self, app, api_key: str | None = None) -> None:
+        super().__init__(app)
+        self.api_key = (api_key or "").strip() or None
+
+    async def dispatch(self, request: Request, call_next):
+        if not self.api_key:
+            return await call_next(request)
+        path = request.url.path
+        if path in _PUBLIC_PATHS or path.startswith("/static/"):
+            return await call_next(request)
+
+        provided = request.headers.get("x-api-key", "").strip()
+        if not provided:
+            auth = request.headers.get("authorization", "")
+            if auth.lower().startswith("bearer "):
+                provided = auth[7:].strip()
+
+        if not provided or not hmac.compare_digest(provided, self.api_key):
+            return JSONResponse(
+                status_code=401,
+                content={"error": "Valid API key required (X-API-Key or Bearer token)", "code": "UNAUTHORIZED"},
+            )
+        return await call_next(request)
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):

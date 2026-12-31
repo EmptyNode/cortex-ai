@@ -38,6 +38,7 @@ python -m cortex.cli eval --format markdown
 
 ## Documentation
 
+- [Deployment on Render](docs/DEPLOYMENT.md)
 - [REST API Reference](docs/API.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Evaluation & Benchmarks](docs/EVALUATION.md)

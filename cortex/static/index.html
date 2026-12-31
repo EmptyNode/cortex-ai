@@ -20,6 +20,14 @@
       </div>
     </header>
 
+    <div id="auth-bar" class="panel" hidden>
+      <div class="row" style="margin-top: 0;">
+        <strong style="white-space: nowrap;">API Key Required:</strong>
+        <input id="api-key-input" type="password" placeholder="Enter CORTEX_API_KEY..." style="flex: 1; min-width: 180px;" />
+        <button type="button" id="save-key-btn">Unlock</button>
+      </div>
+    </div>
+
     <section class="stats" aria-label="Index and query statistics">
       <div class="stat"><span>Sources</span><strong id="stat-sources">0</strong></div>
       <div class="stat"><span>Chunks</span><strong id="stat-chunks">0</strong></div>

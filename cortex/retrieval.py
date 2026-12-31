@@ -162,9 +162,9 @@ class LocalIndex:
 
 
 class QdrantIndex:
-    def __init__(self, url: str, collection: str = "cortex_chunks") -> None:
+    def __init__(self, url: str, collection: str = "cortex_chunks", api_key: str | None = None) -> None:
         from qdrant_client import QdrantClient, models
-        self.client = QdrantClient(url=url)
+        self.client = QdrantClient(url=url, api_key=api_key)
         self.collection = collection
         self.revision = 0
         if not self.client.collection_exists(collection):
@@ -181,12 +181,60 @@ class QdrantIndex:
             self.revision += 1
         return len(points)
 
+    def list_sources(self) -> list[dict]:
+        grouped: dict[str, dict] = {}
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                collection_name=self.collection,
+                limit=250,
+                offset=offset,
+                with_payload=["source", "text"],
+                with_vectors=False,
+            )
+            for p in points:
+                payload = p.payload or {}
+                src = str(payload.get("source", ""))
+                if not src:
+                    continue
+                entry = grouped.setdefault(src, {"source": src, "chunks": 0, "words": 0})
+                entry["chunks"] += 1
+                entry["words"] += len(str(payload.get("text", "")).split())
+            if offset is None:
+                break
+        return sorted(grouped.values(), key=lambda x: x["source"])
+
+    def get_source_chunks(self, source: str) -> list[Chunk]:
+        from qdrant_client import models
+        found: list[Chunk] = []
+        offset = None
+        qfilter = models.Filter(
+            must=[models.FieldCondition(key="source", match=models.MatchValue(value=source))]
+        )
+        while True:
+            points, offset = self.client.scroll(
+                collection_name=self.collection,
+                scroll_filter=qfilter,
+                limit=250,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+            for p in points:
+                if p.payload:
+                    found.append(Chunk.from_dict(p.payload))
+            if offset is None:
+                break
+        return sorted(found, key=lambda c: (c.index, c.id))
+
     def search(
         self,
         query: str,
         k: int = 4,
         min_score: float = 0.12,
         sources: list[str] | None = None,
+        hybrid: bool = False,
+        mmr: bool = False,
     ) -> list[tuple[Chunk, float]]:
         from qdrant_client import models
         qfilter = None
@@ -203,8 +251,11 @@ class QdrantIndex:
         )
         return [(Chunk.from_dict(p.payload), p.score) for p in result.points]
 
-    def delete_source(self, source: str) -> None:
+    def delete_source(self, source: str) -> int:
         from qdrant_client import models
+        existing = self.get_source_chunks(source)
+        if not existing:
+            return 0
         self.client.delete(
             collection_name=self.collection,
             points_selector=models.FilterSelector(
@@ -215,11 +266,22 @@ class QdrantIndex:
             wait=True,
         )
         self.revision += 1
+        return len(existing)
+
+    def clear(self) -> None:
+        from qdrant_client import models
+        self.client.delete_collection(collection_name=self.collection)
+        self.client.create_collection(
+            self.collection,
+            vectors_config=models.VectorParams(size=DIM, distance=models.Distance.COSINE),
+        )
+        self.revision += 1
 
     def stats(self) -> dict:
         info = self.client.get_collection(self.collection)
         return {
             "chunks": int(getattr(info, "points_count", 0) or 0),
+            "sources": len(self.list_sources()),
             "collection": self.collection,
             "revision": self.revision,
         }

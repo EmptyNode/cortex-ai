@@ -12,25 +12,43 @@ $("theme-toggle").addEventListener("click", () => {
 });
 
 async function api(path, options = {}) {
+  const apiKey = localStorage.getItem("cortex-api-key") || "";
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(apiKey ? { "X-API-Key": apiKey } : {}),
+  };
   const res = await fetch(path, {
-    headers: options.body ? { "Content-Type": "application/json" } : {},
+    headers,
     ...options,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || data.detail || "Request failed");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.detail || `Request failed (${res.status})`);
   return data;
 }
 
+$("save-key-btn")?.addEventListener("click", () => {
+  localStorage.setItem("cortex-api-key", $("api-key-input").value.trim());
+  refresh().catch((err) => {
+    $("health-pill").textContent = err.message;
+    $("health-pill").className = "pill warn";
+  });
+});
+
 async function refresh() {
-  const [health, stats, sources, history] = await Promise.all([
-    api("/health"),
+  const health = await api("/health");
+  const modelLabel = health.llm_enabled
+    ? `${health.llm_provider || "llm"}${health.llm_model ? ` (${health.llm_model})` : ""}`
+    : "offline";
+  $("health-pill").textContent = `${health.store_mode} · ${modelLabel}`;
+  $("health-pill").className = "pill ok";
+  $("auth-bar").hidden = !health.auth_required;
+
+  const [stats, sources, history] = await Promise.all([
     api("/stats"),
     api("/documents"),
     api("/history?limit=10"),
   ]);
-  $("health-pill").textContent = `${health.store_mode} · ${health.llm_enabled ? "LLM" : "offline"}`;
-  $("health-pill").className = "pill ok";
   $("stat-sources").textContent = stats.index?.sources ?? 0;
   $("stat-chunks").textContent = stats.index?.chunks ?? 0;
   $("stat-queries").textContent = stats.history?.total_queries ?? 0;

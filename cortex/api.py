@@ -13,7 +13,8 @@ from .cache import MemoryCache, RedisCache
 from .cache_keys import build_query_cache_key
 from .chunking import chunk_document
 from .config import Settings
-from .middleware import RateLimitMiddleware, SecurityHeadersMiddleware
+from .llm import create_llm_model
+from .middleware import ApiKeyAuthMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
 from .models import (
     BatchDocumentInput,
     BatchQueryInput,
@@ -41,13 +42,6 @@ def _build_cache(cfg: Settings):
     return MemoryCache(max_entries=cfg.cache_max_entries, ttl_seconds=cfg.cache_ttl_seconds)
 
 
-def _build_model(cfg: Settings):
-    if not cfg.openai_api_key:
-        return None
-    from langchain_openai import ChatOpenAI
-    return ChatOpenAI(model=cfg.llm_model, temperature=0, timeout=cfg.llm_timeout_seconds)
-
-
 def create_app(
     settings: Settings | None = None,
     index: Any = None,
@@ -55,26 +49,45 @@ def create_app(
     cache: Any = None,
 ) -> FastAPI:
     cfg = settings or Settings.from_env()
-    store = index if index is not None else (QdrantIndex(cfg.qdrant_url, collection=cfg.qdrant_collection) if cfg.qdrant_url else LocalIndex())
-    llm = model if model is not None else _build_model(cfg)
+    store = (
+        index
+        if index is not None
+        else (
+            QdrantIndex(cfg.qdrant_url, collection=cfg.qdrant_collection, api_key=cfg.qdrant_api_key)
+            if cfg.qdrant_url
+            else LocalIndex()
+        )
+    )
+    if model is not None:
+        llm = model
+        llm_status = {"active": True, "provider": "custom", "model": None}
+    else:
+        llm, llm_status = create_llm_model(cfg)
     response_cache = cache if cache is not None else _build_cache(cfg)
     graph = build_graph(store, llm)
     history = QueryHistory()
     namespace = str(uuid4())
     started_at = time.monotonic()
 
-    app_instance = FastAPI(title="CortexAI grounded document Q&A", version="0.2.0")
+    app_instance = FastAPI(title="CortexAI grounded document Q&A", version="0.3.0")
     app_instance.add_middleware(SecurityHeadersMiddleware)
+    app_instance.add_middleware(ApiKeyAuthMiddleware, api_key=cfg.cortex_api_key)
     app_instance.add_middleware(RateLimitMiddleware, max_requests=cfg.rate_limit_max, window_seconds=cfg.rate_limit_window_seconds)
     app_instance.state.settings = cfg
     app_instance.state.index = store
     app_instance.state.cache = response_cache
     app_instance.state.graph = graph
     app_instance.state.history = history
+    app_instance.state.llm_status = llm_status
 
     @app_instance.exception_handler(ValueError)
     async def value_error_handler(request, exc: ValueError):
         return JSONResponse(status_code=400, content={"error": str(exc), "code": "VALIDATION_ERROR"})
+
+    @app_instance.exception_handler(RuntimeError)
+    async def runtime_error_handler(request, exc: RuntimeError):
+        print(f"ERROR {request.method} {request.url.path} -> {exc}", flush=True)
+        return JSONResponse(status_code=502, content={"error": str(exc), "code": "UPSTREAM_ERROR"})
 
     @app_instance.get("/", response_class=HTMLResponse, include_in_schema=False)
     def playground_ui():
@@ -97,10 +110,12 @@ def create_app(
     def health():
         return {
             "status": "ok",
-            "version": "0.2.0",
-            "llm_enabled": llm is not None,
+            "version": "0.3.0",
             "uptime_seconds": round(time.monotonic() - started_at, 1),
             **cfg.public_summary(),
+            "llm_enabled": llm is not None,
+            "llm_provider": llm_status["provider"],
+            "llm_model": llm_status["model"],
         }
 
     @app_instance.get("/stats")
